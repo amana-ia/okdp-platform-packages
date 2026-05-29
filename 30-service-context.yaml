@@ -246,6 +246,133 @@ spec:
           pythonPackage: opensearch-py
         airflow:
           connectionId: opensearch_default
+      bootstrap:
+        enabled: true
+        indexPrefix: okdp
+        retentionDays: 30
+        roles:
+          - name: okdp-search-admin
+            clusterPermissions:
+              - cluster_composite_ops
+              - cluster_monitor
+              - cluster_manage_index_templates
+            indexPermissions:
+              - indexPatterns:
+                  - okdp-*
+                allowedActions:
+                  - indices_all
+            tenantPermissions:
+              - tenantPatterns:
+                  - okdp
+                  - observability
+                allowedActions:
+                  - kibana_all_write
+          - name: okdp-search-writer
+            clusterPermissions:
+              - cluster_composite_ops
+              - cluster_monitor
+            indexPermissions:
+              - indexPatterns:
+                  - okdp-*
+                allowedActions:
+                  - crud
+                  - create_index
+          - name: okdp-search-reader
+            clusterPermissions:
+              - cluster_composite_ops_ro
+              - cluster_monitor
+            indexPermissions:
+              - indexPatterns:
+                  - okdp-*
+                allowedActions:
+                  - read
+                  - search
+            tenantPermissions:
+              - tenantPatterns:
+                  - okdp
+                  - observability
+                allowedActions:
+                  - kibana_all_read
+        users: []
+        usersRoleBinding:
+          - name: okdp-search-admins
+            backendRoles:
+              - okdp-admins
+              - platform_admin
+            roles:
+              - okdp-search-admin
+          - name: okdp-data-engineers
+            backendRoles:
+              - data-engineers
+              - data_engineer
+            roles:
+              - okdp-search-writer
+          - name: okdp-analysts
+            backendRoles:
+              - analysts
+              - business_analyst
+              - data_scientist
+            roles:
+              - okdp-search-reader
+        tenants:
+          - name: okdp
+            description: OKDP shared search dashboards
+          - name: observability
+            description: OKDP observability dashboards
+        actionGroups: []
+        snapshotRepositories: []
+        componentTemplates:
+          - name: okdp-base
+            version: 1
+            templateSpec:
+              settings:
+                number_of_shards: 1
+                number_of_replicas: 1
+                plugins.index_state_management.policy_id: okdp-retention
+              mappings:
+                dynamic: true
+                properties:
+                  event_time:
+                    type: date
+                  source:
+                    type: keyword
+                  namespace:
+                    type: keyword
+                  project:
+                    type: keyword
+                  run_id:
+                    type: keyword
+                  message:
+                    type: text
+        indexTemplates:
+          - name: okdp-template
+            indexPatterns:
+              - okdp-*
+            composedOf:
+              - okdp-base
+            priority: 100
+            version: 1
+            _meta:
+              description: Default OKDP OpenSearch index template
+        ismPolicies:
+          - name: okdp-retention
+            description: Default OKDP retention policy for derived OpenSearch indexes
+            defaultState: hot
+            states:
+              - name: hot
+                actions: []
+                transitions:
+                  - stateName: delete
+                    conditions:
+                      minIndexAge: 30d
+              - name: delete
+                actions:
+                  - delete: {}
+                transitions: []
+            ismTemplate:
+              priority: 100
+              indexPatterns:
+                - okdp-*
 
     # -- Polaris service configuration for realms, database, storage, OIDC principal mapping, features, CORS, and endpoint.
     polaris:

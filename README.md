@@ -60,6 +60,7 @@ Key paths:
 - [`packages/services`](./packages/services): data and application service packages.
 - [`releases`](./releases): release manifests that deploy selected package versions.
 - [`10-platform-context.yaml`](./10-platform-context.yaml), [`20-provider-context.yaml`](./20-provider-context.yaml), [`30-service-context.yaml`](./30-service-context.yaml), [`99-examples-context.yaml`](./99-examples-context.yaml): ordered KuboCD context layers.
+- [`docs/opensearch.md`](./docs/opensearch.md): OpenSearch runtime security, bootstrap, snapshot, and integration notes.
 
 ## Building Packages
 

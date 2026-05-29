@@ -16,7 +16,7 @@
 
 apiVersion: v1alpha1
 name: opensearch
-tag: 3.3.0-p01
+tag: 3.3.0-p02
 protected: false
 description: |
   OpenSearch is a distributed search, analytics, and observability engine.
@@ -135,6 +135,27 @@ schema:
                     type: string
                     default: 1Gi
                     description: "Memory limit for OpenSearch Dashboards"
+          additionalConfig:
+            type: object
+            default: {}
+            description: "Extra OpenSearch Dashboards YAML configuration"
+          podSecurityContext:
+            type: object
+            default:
+              runAsNonRoot: true
+              fsGroup: 1000
+            description: "Pod security context for OpenSearch Dashboards"
+          securityContext:
+            type: object
+            default:
+              allowPrivilegeEscalation: false
+            description: "Container security context for OpenSearch Dashboards"
+          topologySpreadConstraints:
+            type: array
+            default: []
+            description: "Topology spread constraints for OpenSearch Dashboards"
+            items:
+              type: object
       api:
         properties:
           ingress:
@@ -169,10 +190,33 @@ schema:
             type: string
             default: 30s
             description: "Prometheus scrape interval when monitoring is enabled"
+      bootstrap:
+        properties:
+          enabled:
+            type: boolean
+            default: true
+            description: "Render OpenSearch operator bootstrap resources from context.opensearch.bootstrap and package parameters"
       additionalConfig:
         type: object
         default: {}
         description: "Extra OpenSearch YAML configuration merged into cluster.general.additionalConfig"
+      podSecurityContext:
+        type: object
+        default:
+          runAsNonRoot: true
+          fsGroup: 1000
+        description: "Pod security context for OpenSearch nodes"
+      securityContext:
+        type: object
+        default:
+          allowPrivilegeEscalation: false
+        description: "Container security context for OpenSearch nodes"
+      tls:
+        properties:
+          enableHotReload:
+            type: boolean
+            default: true
+            description: "Enable hot reloading for generated HTTP and transport TLS certificates"
       pluginsList:
         type: array
         default: []
@@ -182,7 +226,37 @@ schema:
       snapshotRepositories:
         type: array
         default: []
-        description: "Operator snapshot repository definitions. Full OKDP S3/SeaweedFS bootstrap is handled in a later package iteration"
+        description: "Additional operator snapshot repository definitions"
+        items:
+          type: object
+      roles:
+        type: array
+        default: []
+        description: "Additional OpenSearch roles rendered as OpensearchRole resources"
+        items:
+          type: object
+      users:
+        type: array
+        default: []
+        description: "Additional OpenSearch users rendered as OpensearchUser resources"
+        items:
+          type: object
+      usersRoleBinding:
+        type: array
+        default: []
+        description: "Additional OpenSearch role mappings rendered as OpensearchUserRoleBinding resources"
+        items:
+          type: object
+      tenants:
+        type: array
+        default: []
+        description: "Additional OpenSearch Dashboards tenants"
+        items:
+          type: object
+      actionGroups:
+        type: array
+        default: []
+        description: "Additional OpenSearch action groups"
         items:
           type: object
       componentTemplates:
@@ -262,6 +336,17 @@ modules:
       {{- $apiIngressEnabled := and .Parameters.ingress.enabled .Parameters.api.ingress.enabled -}}
       {{- $dashboardsIngressEnabled := and .Parameters.ingress.enabled .Parameters.dashboards.enabled .Parameters.dashboards.ingress.enabled -}}
       {{- $nodePools := .Parameters.nodePools | default list -}}
+      {{- $bootstrap := .Context.opensearch.bootstrap | default dict -}}
+      {{- $bootstrapEnabled := .Parameters.bootstrap.enabled | default ($bootstrap.enabled | default true) -}}
+      {{- $contextRoles := ternary ($bootstrap.roles | default list) list $bootstrapEnabled -}}
+      {{- $contextUsers := ternary ($bootstrap.users | default list) list $bootstrapEnabled -}}
+      {{- $contextUsersRoleBinding := ternary ($bootstrap.usersRoleBinding | default list) list $bootstrapEnabled -}}
+      {{- $contextTenants := ternary ($bootstrap.tenants | default list) list $bootstrapEnabled -}}
+      {{- $contextActionGroups := ternary ($bootstrap.actionGroups | default list) list $bootstrapEnabled -}}
+      {{- $contextSnapshotRepositories := ternary ($bootstrap.snapshotRepositories | default list) list $bootstrapEnabled -}}
+      {{- $contextComponentTemplates := ternary ($bootstrap.componentTemplates | default list) list $bootstrapEnabled -}}
+      {{- $contextIndexTemplates := ternary ($bootstrap.indexTemplates | default list) list $bootstrapEnabled -}}
+      {{- $contextIsmPolicies := ternary ($bootstrap.ismPolicies | default list) list $bootstrapEnabled -}}
 
       apiGroup: opensearch.org
       nameOverride: {{ $release | quote }}
@@ -283,18 +368,26 @@ modules:
             pluginUrl: ""
             scrapeInterval: {{ .Parameters.monitoring.scrapeInterval | quote }}
             tlsConfig: {}
+          podSecurityContext:
+          {{- toYaml (.Parameters.podSecurityContext | default dict) | nindent 6 }}
           pluginsList:
           {{- toYaml (.Parameters.pluginsList | default list) | nindent 6 }}
+          securityContext:
+          {{- toYaml (.Parameters.securityContext | default dict) | nindent 6 }}
           serviceName: {{ $release | quote }}
           setVMMaxMapCount: {{ .Parameters.setVMMaxMapCount }}
           snapshotRepositories:
-          {{- toYaml (.Parameters.snapshotRepositories | default list) | nindent 6 }}
+          {{- toYaml (concat $contextSnapshotRepositories (.Parameters.snapshotRepositories | default list)) | nindent 6 }}
           version: {{ .Parameters.version | quote }}
 
         dashboards:
+          additionalConfig:
+          {{- toYaml (.Parameters.dashboards.additionalConfig | default dict) | nindent 6 }}
           enable: {{ .Parameters.dashboards.enabled }}
           image: docker.io/opensearchproject/opensearch-dashboards
           imagePullPolicy: IfNotPresent
+          podSecurityContext:
+          {{- toYaml (.Parameters.dashboards.podSecurityContext | default dict) | nindent 6 }}
           replicas: {{ .Parameters.dashboards.replicas }}
           resources:
             requests:
@@ -303,6 +396,8 @@ modules:
             limits:
               cpu: {{ .Parameters.dashboards.resources.limits.cpu | quote }}
               memory: {{ .Parameters.dashboards.resources.limits.memory | quote }}
+          securityContext:
+          {{- toYaml (.Parameters.dashboards.securityContext | default dict) | nindent 6 }}
           service:
             type: ClusterIP
             loadBalancerSourceRanges: []
@@ -310,6 +405,8 @@ modules:
             enable: false
             generate: true
             duration: 8760h
+          topologySpreadConstraints:
+          {{- toYaml (.Parameters.dashboards.topologySpreadConstraints | default list) | nindent 6 }}
           version: {{ $dashboardsVersion | quote }}
 
         initHelper:
@@ -350,10 +447,12 @@ modules:
             http:
               generate: true
               duration: 8760h
+              enableHotReload: {{ .Parameters.tls.enableHotReload }}
             transport:
               generate: true
               perNode: true
               duration: 8760h
+              enableHotReload: {{ .Parameters.tls.enableHotReload }}
           config:
             adminCredentialsSecret: {}
             adminSecret: {}
@@ -402,11 +501,21 @@ modules:
             {{- end }}
 
       componentTemplates:
-      {{- toYaml (.Parameters.componentTemplates | default list) | nindent 2 }}
+      {{- toYaml (concat $contextComponentTemplates (.Parameters.componentTemplates | default list)) | nindent 2 }}
       indexTemplates:
-      {{- toYaml (.Parameters.indexTemplates | default list) | nindent 2 }}
+      {{- toYaml (concat $contextIndexTemplates (.Parameters.indexTemplates | default list)) | nindent 2 }}
       ismPolicies:
-      {{- toYaml (.Parameters.ismPolicies | default list) | nindent 2 }}
+      {{- toYaml (concat $contextIsmPolicies (.Parameters.ismPolicies | default list)) | nindent 2 }}
+      roles:
+      {{- toYaml (concat $contextRoles (.Parameters.roles | default list)) | nindent 2 }}
+      users:
+      {{- toYaml (concat $contextUsers (.Parameters.users | default list)) | nindent 2 }}
+      usersRoleBinding:
+      {{- toYaml (concat $contextUsersRoleBinding (.Parameters.usersRoleBinding | default list)) | nindent 2 }}
+      tenants:
+      {{- toYaml (concat $contextTenants (.Parameters.tenants | default list)) | nindent 2 }}
+      actionGroups:
+      {{- toYaml (concat $contextActionGroups (.Parameters.actionGroups | default list)) | nindent 2 }}
 roles:
   - search
   - observability

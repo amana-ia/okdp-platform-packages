@@ -26,7 +26,7 @@ spec:
   package:
     interval: 30m
     repository: quay.io/okdp/platform-packages-v0.3/opensearch
-    tag: 3.3.0-p01
+    tag: 3.3.0-p02
     timeout: 20m
   parameters:
     version: "3.3.0"
@@ -67,9 +67,23 @@ spec:
     monitoring:
       enabled: false
       scrapeInterval: 30s
+    bootstrap:
+      enabled: true
     additionalConfig: {}
+    podSecurityContext:
+      runAsNonRoot: true
+      fsGroup: 1000
+    securityContext:
+      allowPrivilegeEscalation: false
+    tls:
+      enableHotReload: true
     pluginsList: []
     snapshotRepositories: []
+    roles: []
+    users: []
+    usersRoleBinding: []
+    tenants: []
+    actionGroups: []
     componentTemplates: []
     indexTemplates: []
     ismPolicies: []
