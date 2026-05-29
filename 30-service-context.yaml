@@ -198,6 +198,35 @@ spec:
       endpoints:
         url: https://spark-history-{{ .Release.namespace }}.{{ .Context.ingress.suffix }}
 
+    # -- OpenSearch service configuration for search API, Dashboards, generated admin access, OIDC placeholders, and snapshots.
+    opensearch:
+      endpoints:
+        apiUrl: https://opensearch-{{ .Release.namespace }}.{{ .Context.ingress.suffix }}
+        dashboardsUrl: https://opensearch-dashboards-{{ .Release.namespace }}.{{ .Context.ingress.suffix }}
+        internalUrl: https://{{ .Release.metadata.name }}.{{ .Release.namespace }}.svc.cluster.local:9200
+      auth:
+        method: generated-admin
+        adminCredentialsSecret:
+          name: "{{ .Release.metadata.name }}-admin-password"
+          usernameKey: username
+          passwordKey: password
+        oidc:
+          enabled: false
+          provider: defaultIdp
+          scope: "openid profile email groups"
+          credentialsSecret:
+            name: creds-opensearch-oauth2
+            clientIdKey: client_id
+            clientSecretKey: client_secret
+      snapshots:
+        enabled: false
+        provider: defaultStorage
+        bucket: opensearch-snapshots
+        credentialsSecret:
+          name: creds-opensearch-s3
+          accessKeyKey: accessKey
+          secretKeyKey: secretKey
+
     # -- Polaris service configuration for realms, database, storage, OIDC principal mapping, features, CORS, and endpoint.
     polaris:
       realms: []
@@ -327,4 +356,3 @@ spec:
               fernetKey: fernet-key
       endpoint:
         url: https://airflow-{{ .Release.namespace }}.{{ .Context.ingress.suffix }}
-

@@ -93,6 +93,11 @@ spec:
             description: "Workflow orchestration and scheduling packages"
             packages:
               - name: airflow
+          - id: Search
+            name: "Search / Observability"
+            description: "Search, indexing, and observability packages"
+            packages:
+              - name: opensearch
         services:
           - Notebook
           - Spark
@@ -102,6 +107,7 @@ spec:
           - Storage
           - Applications
           - Workflows
+          - Search
         kadCatalogsInfo:
           Interactive-Query:
             displayName: "Interactive Query"
@@ -115,6 +121,9 @@ spec:
           Workflows:
             displayName: "Workflows"
             menuIcon: "fa-solid fa-route"
+          Search:
+            displayName: "Search / Observability"
+            menuIcon: "fa-solid fa-magnifying-glass"
         kadServicesInfo:
           hive-metastore:
             icon: "okdp-notext.svg"
@@ -145,6 +154,13 @@ spec:
               Apache Airflow is a platform to programmatically author, schedule, and monitor workflows.
               Use Airflow to orchestrate complex data pipelines and Spark jobs on OKDP.
             home: "https://airflow.apache.org"
+          opensearch:
+            icon: "okdp-notext.svg"
+            menuIcon: "fa-solid fa-magnifying-glass"
+            description: |
+              OpenSearch is a distributed search, analytics, and observability engine.
+              Use it as an OKDP managed runtime for derived search indexes, dashboards, and operational analytics.
+            home: "https://opensearch.org"
           seaweedfs:
             description: |
               SeaweedFS is a simple and highly scalable distributed file system. There are the objectives to store billions of files and to serve the files fast!
