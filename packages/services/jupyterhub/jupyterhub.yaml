@@ -298,6 +298,7 @@ modules:
           {{- if $connection }}
           {{- $connectionEnvPrefix := upper (replace "." "_" (replace "-" "_" $connectionName)) -}}
           {{- $connectionStorageCredentialsSecret := (dig "storage" "credentialsSecret" nil $connection) -}}
+          {{- $connectionServiceCredentialsSecret := (dig "service" "credentialsSecret" nil $connection | default (dig "service" "auth" "adminCredentialsSecret" nil $connection)) -}}
           {{- if and $connectionStorageCredentialsSecret $connectionStorageCredentialsSecret.name $connectionStorageCredentialsSecret.accessKeyKey $connectionStorageCredentialsSecret.secretKeyKey }}
           {{ printf "%s_S3_ACCESS_KEY" $connectionEnvPrefix }}:
             valueFrom:
@@ -309,6 +310,26 @@ modules:
               secretKeyRef:
                 name: "{{ $connectionStorageCredentialsSecret.name }}"
                 key: "{{ $connectionStorageCredentialsSecret.secretKeyKey }}"
+          {{- end }}
+          {{- if and $connectionServiceCredentialsSecret $connectionServiceCredentialsSecret.name }}
+          {{- $connectionServiceSecretName := $connectionServiceCredentialsSecret.name
+                | replace "{{ .Release.namespace }}" $namespace
+                | replace "{{ .Release.metadata.name }}" $release
+                | replace "{{ .Context.ingress.suffix }}" $domain -}}
+          {{- if $connectionServiceCredentialsSecret.usernameKey }}
+          {{ printf "%s_USERNAME" $connectionEnvPrefix }}:
+            valueFrom:
+              secretKeyRef:
+                name: "{{ $connectionServiceSecretName }}"
+                key: "{{ $connectionServiceCredentialsSecret.usernameKey }}"
+          {{- end }}
+          {{- if $connectionServiceCredentialsSecret.passwordKey }}
+          {{ printf "%s_PASSWORD" $connectionEnvPrefix }}:
+            valueFrom:
+              secretKeyRef:
+                name: "{{ $connectionServiceSecretName }}"
+                key: "{{ $connectionServiceCredentialsSecret.passwordKey }}"
+          {{- end }}
           {{- end }}
           {{- end }}
           {{- end }}
@@ -499,13 +520,43 @@ modules:
                         | replace "{{ connection.name }}" $connectionName -}}
                   {{- if $connectionServiceId }}
                     {{- $connectionService := index $.Context $connectionServiceId -}}
-                    {{- $connectionServiceUrl := $connectionService.endpoints.url
+                    {{- $connectionServiceEndpoints := (dig "endpoints" dict $connectionService) -}}
+                    {{- $connectionServiceProviderEndpoints := (dig "provider" "endpoints" dict $connectionService) -}}
+                    {{- $connectionServiceUrlRaw := (dig "url" "" $connectionServiceProviderEndpoints | default (dig "url" "" $connectionServiceEndpoints)) -}}
+                    {{- $connectionServiceApiUrlRaw := (dig "apiUrl" "" $connectionServiceProviderEndpoints | default (dig "apiUrl" "" $connectionServiceEndpoints)) -}}
+                    {{- $connectionServiceDashboardsUrlRaw := (dig "dashboardsUrl" "" $connectionServiceProviderEndpoints | default (dig "dashboardsUrl" "" $connectionServiceEndpoints)) -}}
+                    {{- $connectionServiceInternalUrlRaw := (dig "internalUrl" "" $connectionServiceProviderEndpoints | default (dig "internalUrl" "" $connectionServiceEndpoints)) -}}
+                    {{- $connectionServiceInternalHostRaw := (dig "internalHost" "" $connectionServiceProviderEndpoints | default (dig "internalHost" "" $connectionServiceEndpoints)) -}}
+                    {{- $connectionServiceInternalPortRaw := (dig "internalPort" "" $connectionServiceProviderEndpoints | default (dig "internalPort" "" $connectionServiceEndpoints)) -}}
+                    {{- $connectionServiceUrl := $connectionServiceUrlRaw
                           | replace "{{ .Release.namespace }}" $namespace
                           | replace "{{ .Release.metadata.name }}" $release
                           | replace "{{ .Context.ingress.suffix }}" $domain -}}
+                    {{- $connectionServiceApiUrl := $connectionServiceApiUrlRaw
+                          | replace "{{ .Release.namespace }}" $namespace
+                          | replace "{{ .Release.metadata.name }}" $release
+                          | replace "{{ .Context.ingress.suffix }}" $domain -}}
+                    {{- $connectionServiceDashboardsUrl := $connectionServiceDashboardsUrlRaw
+                          | replace "{{ .Release.namespace }}" $namespace
+                          | replace "{{ .Release.metadata.name }}" $release
+                          | replace "{{ .Context.ingress.suffix }}" $domain -}}
+                    {{- $connectionServiceInternalUrl := $connectionServiceInternalUrlRaw
+                          | replace "{{ .Release.namespace }}" $namespace
+                          | replace "{{ .Release.metadata.name }}" $release
+                          | replace "{{ .Context.ingress.suffix }}" $domain -}}
+                    {{- $connectionServiceInternalHost := $connectionServiceInternalHostRaw
+                          | replace "{{ .Release.namespace }}" $namespace
+                          | replace "{{ .Release.metadata.name }}" $release
+                          | replace "{{ .Context.ingress.suffix }}" $domain -}}
+                    {{- $connectionServiceInternalPort := printf "%v" $connectionServiceInternalPortRaw -}}
                     {{- $connectionProperties = $connectionProperties
                           | replace "{{ service.endpoint.url }}" $connectionServiceUrl
-                          | replace "{{ service.endpoints.url }}" $connectionServiceUrl -}}
+                          | replace "{{ service.endpoints.url }}" $connectionServiceUrl
+                          | replace "{{ service.endpoints.apiUrl }}" $connectionServiceApiUrl
+                          | replace "{{ service.endpoints.dashboardsUrl }}" $connectionServiceDashboardsUrl
+                          | replace "{{ service.endpoints.internalUrl }}" $connectionServiceInternalUrl
+                          | replace "{{ service.endpoints.internalHost }}" $connectionServiceInternalHost
+                          | replace "{{ service.endpoints.internalPort }}" $connectionServiceInternalPort -}}
                   {{- end }}
                   {{- if $connectionStorageProviderId }}
                     {{- $connectionStorageProvider := (index $.Context $connectionStorageProviderId).provider -}}

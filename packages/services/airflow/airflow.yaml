@@ -53,6 +53,24 @@ modules:
             | replace "{{ .Release.metadata.name }}" $release
             | replace "{{ .Context.ingress.suffix }}" $domain -}}
       {{- $airflowHost := regexReplaceAll "^https?://" $airflowUrl "" -}}
+      {{- $opensearchContext := .Context.opensearch | default dict -}}
+      {{- $opensearchEndpoints := (dig "endpoints" dict $opensearchContext) -}}
+      {{- $opensearchProviderEndpoints := (dig "provider" "endpoints" dict $opensearchContext) -}}
+      {{- $opensearchApiUrlRaw := (dig "apiUrl" "" $opensearchProviderEndpoints | default (dig "apiUrl" "" $opensearchEndpoints)) -}}
+      {{- $opensearchDashboardsUrlRaw := (dig "dashboardsUrl" "" $opensearchProviderEndpoints | default (dig "dashboardsUrl" "" $opensearchEndpoints)) -}}
+      {{- $opensearchInternalUrlRaw := (dig "internalUrl" "" $opensearchProviderEndpoints | default (dig "internalUrl" "" $opensearchEndpoints)) -}}
+      {{- $opensearchApiUrl := $opensearchApiUrlRaw
+            | replace "{{ .Release.namespace }}" $namespace
+            | replace "{{ .Release.metadata.name }}" $release
+            | replace "{{ .Context.ingress.suffix }}" $domain -}}
+      {{- $opensearchDashboardsUrl := $opensearchDashboardsUrlRaw
+            | replace "{{ .Release.namespace }}" $namespace
+            | replace "{{ .Release.metadata.name }}" $release
+            | replace "{{ .Context.ingress.suffix }}" $domain -}}
+      {{- $opensearchInternalUrl := $opensearchInternalUrlRaw
+            | replace "{{ .Release.namespace }}" $namespace
+            | replace "{{ .Release.metadata.name }}" $release
+            | replace "{{ .Context.ingress.suffix }}" $domain -}}
       {{- $airflowGitSync := .Context.airflow.dags.gitSync | default dict }}
       {{- $airflowGitSyncValues := omit $airflowGitSync "credentialsSecret" }}
       {{- $airflowOidc := .Context.airflow.oidc | default dict }}
@@ -114,6 +132,18 @@ modules:
           value: "/cacerts/ca.crt"
         - name: CURL_CA_BUNDLE
           value: "/cacerts/ca.crt"
+      {{- if $opensearchInternalUrl }}
+        - name: OPENSEARCH_URL
+          value: {{ $opensearchInternalUrl | quote }}
+      {{- end }}
+      {{- if $opensearchApiUrl }}
+        - name: OPENSEARCH_API_URL
+          value: {{ $opensearchApiUrl | quote }}
+      {{- end }}
+      {{- if $opensearchDashboardsUrl }}
+        - name: OPENSEARCH_DASHBOARDS_URL
+          value: {{ $opensearchDashboardsUrl | quote }}
+      {{- end }}
 
       apiServer:
         resources:

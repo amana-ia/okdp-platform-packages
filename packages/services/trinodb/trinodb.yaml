@@ -219,15 +219,45 @@ modules:
 
           {{- if $catalogServiceId }}
             {{- $catalogService := index $.Context $catalogServiceId -}}
-            {{- $catalogServiceUrl := $catalogService.endpoints.url
+            {{- $catalogServiceEndpoints := (dig "endpoints" dict $catalogService) -}}
+            {{- $catalogServiceProviderEndpoints := (dig "provider" "endpoints" dict $catalogService) -}}
+            {{- $catalogServiceUrlRaw := (dig "url" "" $catalogServiceProviderEndpoints | default (dig "url" "" $catalogServiceEndpoints)) -}}
+            {{- $catalogServiceApiUrlRaw := (dig "apiUrl" "" $catalogServiceProviderEndpoints | default (dig "apiUrl" "" $catalogServiceEndpoints)) -}}
+            {{- $catalogServiceDashboardsUrlRaw := (dig "dashboardsUrl" "" $catalogServiceProviderEndpoints | default (dig "dashboardsUrl" "" $catalogServiceEndpoints)) -}}
+            {{- $catalogServiceInternalUrlRaw := (dig "internalUrl" "" $catalogServiceProviderEndpoints | default (dig "internalUrl" "" $catalogServiceEndpoints)) -}}
+            {{- $catalogServiceInternalHostRaw := (dig "internalHost" "" $catalogServiceProviderEndpoints | default (dig "internalHost" "" $catalogServiceEndpoints)) -}}
+            {{- $catalogServiceInternalPortRaw := (dig "internalPort" "" $catalogServiceProviderEndpoints | default (dig "internalPort" "" $catalogServiceEndpoints)) -}}
+            {{- $catalogServiceUrl := $catalogServiceUrlRaw
                   | replace "{{ .Release.namespace }}" $namespace
                   | replace "{{ .Release.metadata.name }}" $release
                   | replace "{{ .Context.ingress.suffix }}" $domain -}}
+            {{- $catalogServiceApiUrl := $catalogServiceApiUrlRaw
+                  | replace "{{ .Release.namespace }}" $namespace
+                  | replace "{{ .Release.metadata.name }}" $release
+                  | replace "{{ .Context.ingress.suffix }}" $domain -}}
+            {{- $catalogServiceDashboardsUrl := $catalogServiceDashboardsUrlRaw
+                  | replace "{{ .Release.namespace }}" $namespace
+                  | replace "{{ .Release.metadata.name }}" $release
+                  | replace "{{ .Context.ingress.suffix }}" $domain -}}
+            {{- $catalogServiceInternalUrl := $catalogServiceInternalUrlRaw
+                  | replace "{{ .Release.namespace }}" $namespace
+                  | replace "{{ .Release.metadata.name }}" $release
+                  | replace "{{ .Context.ingress.suffix }}" $domain -}}
+            {{- $catalogServiceInternalHost := $catalogServiceInternalHostRaw
+                  | replace "{{ .Release.namespace }}" $namespace
+                  | replace "{{ .Release.metadata.name }}" $release
+                  | replace "{{ .Context.ingress.suffix }}" $domain -}}
+            {{- $catalogServiceInternalPort := printf "%v" $catalogServiceInternalPortRaw -}}
             {{- $catalogProps = $catalogProps
                   | replace "{{ service.endpoint.url }}" $catalogServiceUrl
                   | replace "{{ service.endpoints.url }}" $catalogServiceUrl
                   | replace "{{ dataSource.endpoint.url }}" $catalogServiceUrl
-                  | replace "{{ dataSource.endpoints.url }}" $catalogServiceUrl -}}
+                  | replace "{{ dataSource.endpoints.url }}" $catalogServiceUrl
+                  | replace "{{ service.endpoints.apiUrl }}" $catalogServiceApiUrl
+                  | replace "{{ service.endpoints.dashboardsUrl }}" $catalogServiceDashboardsUrl
+                  | replace "{{ service.endpoints.internalUrl }}" $catalogServiceInternalUrl
+                  | replace "{{ service.endpoints.internalHost }}" $catalogServiceInternalHost
+                  | replace "{{ service.endpoints.internalPort }}" $catalogServiceInternalPort -}}
           {{- end }}
 
           {{- if $catalogStorageProviderId }}
@@ -300,6 +330,7 @@ modules:
         {{- $catalogEnvPrefix := upper (replace "." "_" (replace "-" "_" $catalogName)) -}}
         {{- $catalogOidc := (dig "service" "oidc" nil $catalog | default $catalog.oidc | default (dig "auth" "oidc" nil $catalog)) -}}
         {{- $catalogStorageCredentialsSecret := (dig "storage" "credentialsSecret" nil $catalog) -}}
+        {{- $catalogServiceCredentialsSecret := (dig "service" "credentialsSecret" nil $catalog | default (dig "service" "auth" "adminCredentialsSecret" nil $catalog)) -}}
 
         {{- if and $catalogStorageCredentialsSecret $catalogStorageCredentialsSecret.name $catalogStorageCredentialsSecret.accessKeyKey $catalogStorageCredentialsSecret.secretKeyKey }}
         - name: {{ printf "%s_S3_ACCESS_KEY" $catalogEnvPrefix }}
@@ -313,6 +344,28 @@ modules:
             secretKeyRef:
               name: {{ $catalogStorageCredentialsSecret.name }}
               key: {{ $catalogStorageCredentialsSecret.secretKeyKey }}
+        {{- end }}
+
+        {{- if and $catalogServiceCredentialsSecret $catalogServiceCredentialsSecret.name }}
+        {{- $catalogServiceSecretName := $catalogServiceCredentialsSecret.name
+              | replace "{{ .Release.namespace }}" $namespace
+              | replace "{{ .Release.metadata.name }}" $release
+              | replace "{{ .Context.ingress.suffix }}" $domain -}}
+        {{- if $catalogServiceCredentialsSecret.usernameKey }}
+        - name: {{ printf "%s_USERNAME" $catalogEnvPrefix }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $catalogServiceSecretName }}
+              key: {{ $catalogServiceCredentialsSecret.usernameKey }}
+        {{- end }}
+
+        {{- if $catalogServiceCredentialsSecret.passwordKey }}
+        - name: {{ printf "%s_PASSWORD" $catalogEnvPrefix }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $catalogServiceSecretName }}
+              key: {{ $catalogServiceCredentialsSecret.passwordKey }}
+        {{- end }}
         {{- end }}
 
         {{- if and $catalogOidc $catalogOidc.credentialsSecret }}

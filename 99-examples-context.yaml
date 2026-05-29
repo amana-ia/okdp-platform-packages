@@ -47,6 +47,23 @@ spec:
           properties: |
             connector.name=tpcds
             tpcds.splits-per-node=4
+        - name: opensearch
+          description: |
+            Optional OpenSearch catalog for querying derived search indexes from Trino.
+            Add `opensearch` to `trino.catalogs` when the OpenSearch admin secret is mirrored into the Trino namespace.
+          service:
+            name: opensearch
+          properties: |
+            connector.name=opensearch
+            opensearch.host={{ service.endpoints.internalHost }}
+            opensearch.port={{ service.endpoints.internalPort }}
+            opensearch.default-schema-name=default
+            opensearch.tls.enabled=true
+            opensearch.tls.verify-hostnames=false
+            # Enable when credentials are available in the Trino namespace:
+            # opensearch.security=PASSWORD
+            # opensearch.auth.user=${ENV:OPENSEARCH_USERNAME}
+            # opensearch.auth.password=${ENV:OPENSEARCH_PASSWORD}
         - name: bronze
           description: |
             Bronze medallion catalog for raw ingested datasets registered in Hive Metastore before cleansing 
@@ -394,6 +411,21 @@ spec:
             spark.sql.catalog.{{ connection.name }}.client.region={{ storage.region }}
             spark.sql.catalog.{{ connection.name }}.s3.region={{ storage.region }}
             spark.sql.catalog.{{ connection.name }}.io-impl=org.apache.iceberg.io.ResolvingFileIO
+        - name: opensearch
+          description: |
+            Optional Spark connector configuration for indexing derived dataframes into OpenSearch
+            and reading indexes back from Jupyter notebooks.
+          service:
+            name: opensearch
+          properties: |
+            spark.jars.packages=org.opensearch.client:opensearch-spark-35_2.12:2.0.0
+            opensearch.nodes={{ service.endpoints.internalUrl }}
+            opensearch.port={{ service.endpoints.internalPort }}
+            opensearch.net.ssl=true
+            opensearch.nodes.wan.only=false
+            # Enable when credentials are available in the Jupyter namespace:
+            # opensearch.net.http.auth.user=$(OPENSEARCH_USERNAME)
+            # opensearch.net.http.auth.pass=$(OPENSEARCH_PASSWORD)
       oidc:
         roleMapping:
           admin_groups:
@@ -423,16 +455,17 @@ spec:
                 "- **[Trino](https://trino.io/)** for interactive SQL queries\n",
                 "- **[Jupyter](https://jupyter.org/)** for notebooks and analysis\n",
                 "- **[Apache Superset](https://superset.apache.org/)** for dashboards and visualizations\n",
+                "- **[OpenSearch](https://opensearch.org/)** for derived search indexes and operational search\n",
                 "\n",
                 "---\n",
                 "\n",
                 "## 🚀 Get started\n",
                 "\n",
-                "Click the link below to **download or update** the [okdp-examples](https://github.com/OKDP/okdp-examples) repository directly into your JupyterLab workspace.\n",
+                "Click the link below to **download or update** the [okdp-examples-public](https://github.com/amana-ia/okdp-examples-public) repository directly into your JupyterLab workspace.\n",
                 "\n",
                 "> Tip: If you already cloned it before, this will **pull the latest changes**.\n",
                 "\n",
-                "[✅ Sync OKDP Examples]({{ $jupyterUrl }}/hub/user-redirect/git-pull?repo=https://github.com/OKDP/okdp-examples&branch=polaris&urlpath=lab/tree/okdp-examples/notebooks/index.ipynb)\n",
+                "[✅ Sync OKDP Examples]({{ $jupyterUrl }}/hub/user-redirect/git-pull?repo=https://github.com/amana-ia/okdp-examples-public&branch=add-opensearch-runtime-integrations&urlpath=lab/tree/okdp-examples-public/notebooks/index.ipynb)\n",
                 "\n",
                 "---\n",
                 "\n",
@@ -443,7 +476,7 @@ spec:
                 "- **Jupyter notebooks** to query Trino (SQLAlchemy + native SQL)\n",
                 "- Optional **Superset** workflows for visualization\n",
                 "\n",
-                "If you get stuck, open the repo’s [README](https://github.com/OKDP/okdp-examples) and follow the step-by-step instructions.\n"
+                "If you get stuck, open the repo’s [README](https://github.com/amana-ia/okdp-examples-public) and follow the step-by-step instructions.\n"
               ]
             }
           ],
@@ -474,8 +507,8 @@ spec:
       dags:
         gitSync:
           enabled: true
-          repo: https://github.com/OKDP/okdp-examples.git
-          branch: main
+          repo: https://github.com/amana-ia/okdp-examples-public.git
+          branch: add-opensearch-runtime-integrations
           ref: HEAD
           depth: 1
           subPath: airflow/dags
@@ -520,6 +553,11 @@ spec:
             name: creds-examples-oauth2-trino
             clientIdKey: client_id
             clientSecretKey: client_secret
+      opensearch:
+        url: https://opensearch-opensearch.{{ .Context.platform.ingress.suffix }}
+        internalUrl: https://opensearch.opensearch.svc.cluster.local:9200
+        dashboardsUrl: https://opensearch-dashboards-opensearch.{{ .Context.platform.ingress.suffix }}
+        indexPrefix: okdp
       polaris:
         realms:
           - name: sandbox

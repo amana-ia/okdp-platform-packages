@@ -204,6 +204,15 @@ spec:
         apiUrl: https://opensearch-{{ .Release.namespace }}.{{ .Context.ingress.suffix }}
         dashboardsUrl: https://opensearch-dashboards-{{ .Release.namespace }}.{{ .Context.ingress.suffix }}
         internalUrl: https://{{ .Release.metadata.name }}.{{ .Release.namespace }}.svc.cluster.local:9200
+        internalHost: "{{ .Release.metadata.name }}.{{ .Release.namespace }}.svc.cluster.local"
+        internalPort: 9200
+      provider:
+        endpoints:
+          apiUrl: https://opensearch-opensearch.{{ .Context.ingress.suffix }}
+          dashboardsUrl: https://opensearch-dashboards-opensearch.{{ .Context.ingress.suffix }}
+          internalUrl: https://opensearch.opensearch.svc.cluster.local:9200
+          internalHost: opensearch.opensearch.svc.cluster.local
+          internalPort: 9200
       auth:
         method: generated-admin
         adminCredentialsSecret:
@@ -226,6 +235,17 @@ spec:
           name: creds-opensearch-s3
           accessKeyKey: accessKey
           secretKeyKey: secretKey
+      integrations:
+        spark:
+          connectorPackage: org.opensearch.client:opensearch-spark-35_2.12:2.0.0
+          indexPrefix: okdp
+        trino:
+          catalogName: opensearch
+          defaultSchema: default
+        jupyter:
+          pythonPackage: opensearch-py
+        airflow:
+          connectionId: opensearch_default
 
     # -- Polaris service configuration for realms, database, storage, OIDC principal mapping, features, CORS, and endpoint.
     polaris:
