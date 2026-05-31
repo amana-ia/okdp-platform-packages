@@ -44,7 +44,7 @@ spec:
         oidc:
           enabled: true
           provider: defaultIdp
-        packageRepository: quay.io/okdp/platform-packages-v0.3
+        packageRepository: quay.io/amana-ia/platform-packages-v0.3
         clusters:
           - id: sandbox
             name: "OKDP Sandbox Cluster"
@@ -83,6 +83,7 @@ spec:
             packages:
               - name: hive-metastore
               - name: polaris
+              - name: openmetadata
           - id: Applications
             name: "OKDP Examples"
             description: "A collection of hands-on okdp examples"
@@ -140,6 +141,13 @@ spec:
               It implements Iceberg's REST API, enabling seamless multi-engine interoperability across a wide range of platforms,
               including Apache Doris™, Apache Flink®, Apache Spark™, Dremio® OSS, StarRocks, and Trino.
             home: "https://polaris.apache.org"
+          openmetadata:
+            icon: "okdp-notext.svg"
+            menuIcon: "fa-solid fa-sitemap"
+            description: |
+              OpenMetadata is an open metadata platform for discovery, lineage, governance, observability, and collaborative data asset management.
+              It runs on OKDP PostgreSQL for metadata storage and OKDP OpenSearch for search indexing.
+            home: "https://open-metadata.org"
           okdp-examples:
             icon: "okdp-notext.svg"
             menuIcon: "fa-solid fa-code"

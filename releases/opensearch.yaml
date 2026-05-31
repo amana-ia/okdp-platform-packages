@@ -25,7 +25,7 @@ spec:
     OpenSearch search and observability runtime managed by the OpenSearch Kubernetes Operator.
   package:
     interval: 30m
-    repository: quay.io/okdp/platform-packages-v0.3/opensearch
+    repository: quay.io/amana-ia/platform-packages-v0.3/opensearch
     tag: 3.3.0-p02
     timeout: 20m
   parameters:

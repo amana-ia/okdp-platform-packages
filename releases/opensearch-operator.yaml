@@ -26,7 +26,7 @@ spec:
     OpenSearch clusters, dashboards, security resources, index templates and policies.
   package:
     interval: 30m
-    repository: quay.io/okdp/platform-packages-v0.3/opensearch-operator
+    repository: quay.io/amana-ia/platform-packages-v0.3/opensearch-operator
     tag: 3.0.2-p01
     timeout: 10m
   parameters:

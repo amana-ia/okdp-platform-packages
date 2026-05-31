@@ -1,5 +1,5 @@
-[![ci](https://github.com/okdp/platform-packages/actions/workflows/ci.yml/badge.svg)](https://github.com/okdp/platform-packages/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/okdp/platform-packages)](https://github.com/okdp/platform-packages/releases/latest)&ensp;&ensp;
+[![ci](https://github.com/amana-ia/okdp-platform-packages/actions/workflows/ci.yml/badge.svg)](https://github.com/amana-ia/okdp-platform-packages/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/amana-ia/okdp-platform-packages)](https://github.com/amana-ia/okdp-platform-packages/releases/latest)&ensp;&ensp;
 [![Flux](https://img.shields.io/badge/flux-latest-purple.svg)](https://fluxcd.io/)
 [![KuboCD](https://img.shields.io/badge/kubocd-v0.2.2-green.svg)](https://github.com/kubocd/kubocd)&ensp;&ensp;
 [![Kubernetes](https://img.shields.io/badge/kubernetes-1.28+-blue.svg)](https://kubernetes.io/)
@@ -48,6 +48,7 @@ packages/
 └── services/           # Services
     ├── superset/
     ├── jupyterhub/
+    ├── openmetadata/
     ├── seaweedfs/
     └── ...
 releases/               # KuboCD Release manifests used by CI and installs
@@ -61,6 +62,7 @@ Key paths:
 - [`releases`](./releases): release manifests that deploy selected package versions.
 - [`10-platform-context.yaml`](./10-platform-context.yaml), [`20-provider-context.yaml`](./20-provider-context.yaml), [`30-service-context.yaml`](./30-service-context.yaml), [`99-examples-context.yaml`](./99-examples-context.yaml): ordered KuboCD context layers.
 - [`docs/opensearch.md`](./docs/opensearch.md): OpenSearch runtime security, bootstrap, snapshot, and integration notes.
+- [`docs/openmetadata.md`](./docs/openmetadata.md): OpenMetadata PostgreSQL, OpenSearch, TLS, OIDC, and ingestion notes.
 
 ## Building Packages
 
@@ -68,10 +70,10 @@ Key paths:
 
 ```bash
 # Build a system package
-kubocd package ./packages/system/cert-manager/cert-manager.yaml --ociRepoPrefix quay.io/okdp/platform-packages-v0.3
+kubocd package ./packages/system/cert-manager/cert-manager.yaml --ociRepoPrefix quay.io/amana-ia/platform-packages-v0.3
 
 # Build a service package
-kubocd package ./packages/services/superset/superset.yaml --ociRepoPrefix quay.io/okdp/platform-packages-v0.3
+kubocd package ./packages/services/superset/superset.yaml --ociRepoPrefix quay.io/amana-ia/platform-packages-v0.3
 ```
 
 ### Custom OCI Repository
@@ -89,18 +91,18 @@ kubocd package ./packages/services/jupyterhub/jupyterhub.yaml --ociRepoPrefix ha
 ```bash
 # Build all system packages
 for pkg in packages/system/*/; do
-  kubocd package "$pkg"*.yaml --ociRepoPrefix quay.io/okdp/platform-packages-v0.3
+  kubocd package "$pkg"*.yaml --ociRepoPrefix quay.io/amana-ia/platform-packages-v0.3
 done
 
 # Build specific package
-kubocd package ./packages/services/seaweedfs/seaweedfs.yaml --ociRepoPrefix quay.io/okdp/platform-packages-v0.3
+kubocd package ./packages/services/seaweedfs/seaweedfs.yaml --ociRepoPrefix quay.io/amana-ia/platform-packages-v0.3
 ```
 
 ### Build Output
 
 Packages are pushed to: `{ociRepoPrefix}/{package-name}:{tag}`
 
-Example: `quay.io/okdp/platform-packages-v0.3/superset:4.0.0-p02`
+Example: `quay.io/amana-ia/platform-packages-v0.3/superset:4.0.0-p02`
 
 ## GitHub CI and Publishing
 
@@ -127,7 +129,7 @@ The KuboCD package CI job is skipped for fork pull requests because GitHub inten
 The `ci` workflow builds packages for integration tests and pushes them to the repository-scoped GitHub Container Registry path:
 
 ```text
-ghcr.io/okdp/platform-packages/platform-packages-v0.3/{package-name}:{tag}
+ghcr.io/amana-ia/okdp-platform-packages/platform-packages-v0.3/{package-name}:{tag}
 ```
 
 ### Release Publishing
@@ -135,7 +137,7 @@ ghcr.io/okdp/platform-packages/platform-packages-v0.3/{package-name}:{tag}
 Published release packages continue to use the public repository from `10-platform-context.yaml`:
 
 ```text
-quay.io/okdp/platform-packages-v0.3/{package-name}:{tag}
+quay.io/amana-ia/platform-packages-v0.3/{package-name}:{tag}
 ```
 
 [`publish.yml`](./.github/workflows/publish.yml) can be dispatched manually and publishes packages to Quay using `REGISTRY_USERNAME` and `REGISTRY_ROBOT_TOKEN`. [`publish-on-merge.yml`](./.github/workflows/publish-on-merge.yml) triggers that publish workflow after a successful `ci` run on `main`, and [`release-please.yml`](./.github/workflows/release-please.yml) triggers it when Release Please creates a new release after a merged pull request.

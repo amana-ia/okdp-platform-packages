@@ -251,6 +251,15 @@ spec:
         indexPrefix: okdp
         retentionDays: 30
         roles:
+          - name: openmetadata-search
+            clusterPermissions:
+              - cluster_composite_ops
+              - cluster_monitor
+            indexPermissions:
+              - indexPatterns:
+                  - "*"
+                allowedActions:
+                  - indices_all
           - name: okdp-search-admin
             clusterPermissions:
               - cluster_composite_ops
@@ -293,8 +302,22 @@ spec:
                   - observability
                 allowedActions:
                   - kibana_all_read
-        users: []
+        users:
+          - name: openmetadata
+            secretName: creds-openmetadata-opensearch
+            secretKey: password
+            backendRoles:
+              - openmetadata
+            opendistroSecurityRoles:
+              - openmetadata-search
         usersRoleBinding:
+          - name: openmetadata-search-users
+            users:
+              - openmetadata
+            backendRoles:
+              - openmetadata
+            roles:
+              - openmetadata-search
           - name: okdp-search-admins
             backendRoles:
               - okdp-admins
@@ -373,6 +396,57 @@ spec:
               priority: 100
               indexPatterns:
                 - okdp-*
+
+    # -- OpenMetadata service configuration for metadata catalog, governance UI, PostgreSQL storage, OpenSearch indexing, OIDC, and Kubernetes-native ingestion.
+    openmetadata:
+      database:
+        provider: defaultDatabaseServer
+        name: openmetadata
+        credentialsSecret:
+          name: creds-openmetadata-db
+          usernameKey: username
+          passwordKey: password
+      search:
+        provider: opensearch
+        endpoint: apiUrl
+        scheme: https
+        port: 443
+        credentialsSecret:
+          name: creds-openmetadata-opensearch
+          usernameKey: username
+          passwordKey: password
+        trustStore:
+          enabled: true
+          secretName: certs-bundle
+          path: /cacerts/bundle.p12
+      oidc:
+        enabled: true
+        provider: defaultIdp
+        scope: "openid email profile groups"
+        credentialsSecret:
+          name: creds-openmetadata-oauth2
+          clientIdKey: client_id
+          clientSecretKey: client_secret
+      auth:
+        initialAdmins:
+          - adm@okdp.io
+          - alice@okdp.io
+        allowedEmailRegistrationDomains:
+          - okdp.io
+        principalDomain: okdp.io
+      security:
+        fernetKey:
+          credentialsSecret:
+            name: creds-openmetadata-security
+            key: fernet_key
+        jwt:
+          issuer: okdp-openmetadata
+          keyId: okdp-openmetadata
+      ingestion:
+        type: k8s
+        serviceAccountName: openmetadata-ingestion
+      endpoints:
+        url: https://openmetadata-{{ .Release.namespace }}.{{ .Context.ingress.suffix }}
 
     # -- Polaris service configuration for realms, database, storage, OIDC principal mapping, features, CORS, and endpoint.
     polaris:

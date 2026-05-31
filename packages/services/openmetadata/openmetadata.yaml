@@ -1,0 +1,537 @@
+#
+# Copyright 2026 The OKDP Authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+#  Unless required by applicable law or agreed to in writing, software
+#  distributed under the License is distributed on an "AS IS" BASIS,
+#  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#  See the License for the specific language governing permissions and
+#  limitations under the License.
+#
+
+apiVersion: v1alpha1
+name: openmetadata
+tag: 1.12.9-p01
+protected: false
+description: |
+  OpenMetadata is a metadata catalog and governance platform.
+  This package deploys OpenMetadata with OKDP-provided PostgreSQL,
+  OKDP-provided OpenSearch, OIDC authentication, TLS ingress, and
+  Kubernetes-native ingestion jobs.
+usage:
+  text: |
+    OpenMetadata has been deployed successfully.
+
+    UI endpoint:
+    {{ .Context.openmetadata.endpoints.url | replace "{{ .Release.namespace }}" .Release.spec.targetNamespace | replace "{{ .Release.metadata.name }}" .Release.metadata.name | replace "{{ .Context.ingress.suffix }}" .Context.platform.ingress.suffix }}
+
+    Authenticate via the configured OIDC provider.
+schema:
+  parameters:
+    properties:
+      version:
+        type: string
+        default: "1.12.9"
+        description: "OpenMetadata application and chart version"
+      replicaCount:
+        type: integer
+        default: 1
+        minimum: 1
+        description: "Number of OpenMetadata server replicas"
+      ingress:
+        properties:
+          enabled:
+            type: boolean
+            default: true
+            description: "Expose OpenMetadata through ingress"
+          className:
+            type: string
+            default: ""
+            description: "Ingress class name; empty uses context.platform.ingress.className"
+          tls:
+            properties:
+              enabled:
+                type: boolean
+                default: true
+                description: "Create TLS entries for the generated ingress host"
+      image:
+        properties:
+          repository:
+            type: string
+            default: docker.getcollate.io/openmetadata/server
+            description: "OpenMetadata server image repository"
+          pullPolicy:
+            type: string
+            enum: ["Always", "IfNotPresent", "Never"]
+            default: IfNotPresent
+            description: "OpenMetadata server image pull policy"
+      ingestion:
+        properties:
+          image:
+            type: string
+            default: docker.getcollate.io/openmetadata/ingestion-base:1.12.9
+            description: "Image used by Kubernetes-native OpenMetadata ingestion jobs"
+          ttlSecondsAfterFinished:
+            type: integer
+            default: 86400
+            minimum: 0
+            description: "Time to keep completed ingestion jobs"
+          activeDeadlineSeconds:
+            type: integer
+            default: 7200
+            minimum: 60
+            description: "Maximum ingestion job runtime"
+          backoffLimit:
+            type: integer
+            default: 3
+            minimum: 0
+            description: "Maximum ingestion job retries"
+          resources:
+            properties:
+              requests:
+                properties:
+                  cpu:
+                    type: string
+                    default: 500m
+                  memory:
+                    type: string
+                    default: 1Gi
+              limits:
+                properties:
+                  cpu:
+                    type: string
+                    default: "2"
+                  memory:
+                    type: string
+                    default: 4Gi
+      resources:
+        properties:
+          requests:
+            properties:
+              cpu:
+                type: string
+                default: 500m
+              memory:
+                type: string
+                default: 1Gi
+          limits:
+            properties:
+              cpu:
+                type: string
+                default: "2"
+              memory:
+                type: string
+                default: 4Gi
+      database:
+        properties:
+          dbParams:
+            type: string
+            default: "sslmode=disable"
+            description: "PostgreSQL JDBC connection parameters"
+          maxSize:
+            type: integer
+            default: 30
+          minSize:
+            type: integer
+            default: 5
+          initialSize:
+            type: integer
+            default: 5
+      hpa:
+        properties:
+          enabled:
+            type: boolean
+            default: false
+            description: "Enable HorizontalPodAutoscaler"
+  context:
+    properties:
+      platform:
+        required: true
+        properties:
+          certificateIssuers:
+            required: true
+            properties:
+              selfSigned:
+                required: true
+                properties:
+                  name: { type: string, required: true }
+          ingress:
+            required: true
+            properties:
+              suffix: { type: string, required: true }
+              className: { type: string, required: true }
+      openmetadata:
+        required: true
+        properties:
+          database:
+            required: true
+          search:
+            required: true
+          oidc:
+            required: true
+          endpoints:
+            required: true
+            properties:
+              url: { type: string, required: true }
+modules:
+  - name: main
+    timeout: 20m
+    source:
+      helmRepository:
+        url: https://helm.open-metadata.org/
+        chart: openmetadata
+        version: 1.12.9
+    values: |
+      {{- $namespace := printf "%v" .Release.spec.targetNamespace -}}
+      {{- $release := printf "%v" .Release.metadata.name -}}
+      {{- $domain := printf "%v" .Context.platform.ingress.suffix -}}
+      {{- $ingressClass := .Parameters.ingress.className | default .Context.platform.ingress.className -}}
+      {{- $openmetadataUrl := .Context.openmetadata.endpoints.url
+            | replace "{{ .Release.namespace }}" $namespace
+            | replace "{{ .Release.metadata.name }}" $release
+            | replace "{{ .Context.ingress.suffix }}" $domain -}}
+      {{- $openmetadataHost := regexReplaceAll "^https?://" $openmetadataUrl "" -}}
+
+      {{- $databaseId := .Context.openmetadata.database.provider -}}
+      {{- $databaseProvider := (index .Context $databaseId).provider -}}
+      {{- $databaseHost := $databaseProvider.endpoints.host
+            | replace "{{ .Release.namespace }}" $namespace
+            | replace "{{ .Release.metadata.name }}" $release
+            | replace "{{ .Context.ingress.suffix }}" $domain -}}
+      {{- $databasePort := printf "%v" $databaseProvider.endpoints.port -}}
+
+      {{- $searchId := .Context.openmetadata.search.provider -}}
+      {{- $searchContext := index .Context $searchId -}}
+      {{- $searchProviderEndpoints := (dig "provider" "endpoints" dict $searchContext) -}}
+      {{- $searchEndpoints := (dig "endpoints" dict $searchContext) -}}
+      {{- $searchEndpointName := .Context.openmetadata.search.endpoint | default "apiUrl" -}}
+      {{- $searchUrlRaw := (dig $searchEndpointName "" $searchProviderEndpoints | default (dig $searchEndpointName "" $searchEndpoints)) -}}
+      {{- $searchUrl := $searchUrlRaw
+            | replace "{{ .Release.namespace }}" $namespace
+            | replace "{{ .Release.metadata.name }}" $release
+            | replace "{{ .Context.ingress.suffix }}" $domain -}}
+      {{- $searchHost := regexReplaceAll "^https?://" $searchUrl "" -}}
+      {{- $searchHost = regexReplaceAll ":443$" $searchHost "" -}}
+      {{- $searchHost = regexReplaceAll ":9200$" $searchHost "" -}}
+
+      {{- $oidcId := .Context.openmetadata.oidc.provider -}}
+      {{- $oidcProvider := (index .Context $oidcId).provider -}}
+      {{- $oidcIssuerUri := $oidcProvider.issuerUri
+            | replace "{{ .Release.namespace }}" $namespace
+            | replace "{{ .Release.metadata.name }}" $release
+            | replace "{{ .Context.ingress.suffix }}" $domain -}}
+      {{- $oidcDiscoveryUri := printf "%s/.well-known/openid-configuration" $oidcIssuerUri -}}
+      {{- $oidcJwksUri := $oidcProvider.endpoints.jwksUri
+            | replace "{{ .Release.namespace }}" $namespace
+            | replace "{{ .Release.metadata.name }}" $release
+            | replace "{{ .Context.ingress.suffix }}" $domain -}}
+
+      replicaCount: {{ .Parameters.replicaCount }}
+      fullnameOverride: {{ $release | quote }}
+
+      image:
+        repository: {{ .Parameters.image.repository | quote }}
+        tag: {{ .Parameters.version | quote }}
+        pullPolicy: {{ .Parameters.image.pullPolicy | quote }}
+
+      serviceAccount:
+        create: true
+        name: {{ $release | quote }}
+      automountServiceAccountToken: true
+
+      podSecurityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+
+      resources:
+        requests:
+          cpu: {{ .Parameters.resources.requests.cpu | quote }}
+          memory: {{ .Parameters.resources.requests.memory | quote }}
+        limits:
+          cpu: {{ .Parameters.resources.limits.cpu | quote }}
+          memory: {{ .Parameters.resources.limits.memory | quote }}
+
+      extraEnvs:
+        - name: REQUESTS_CA_BUNDLE
+          value: /cacerts/ca.crt
+        - name: SSL_CERT_FILE
+          value: /cacerts/ca.crt
+        - name: CURL_CA_BUNDLE
+          value: /cacerts/ca.crt
+        {{- if .Context.platform.proxy.httpProxy }}
+        - name: HTTP_PROXY
+          value: {{ .Context.platform.proxy.httpProxy | quote }}
+        {{- end }}
+        {{- if .Context.platform.proxy.httpsProxy }}
+        - name: HTTPS_PROXY
+          value: {{ .Context.platform.proxy.httpsProxy | quote }}
+        {{- end }}
+        {{- if .Context.platform.proxy.noProxy }}
+        - name: NO_PROXY
+          value: {{ .Context.platform.proxy.noProxy | quote }}
+        {{- end }}
+
+      extraVolumes:
+        - name: cacerts
+          secret:
+            secretName: {{ .Context.openmetadata.search.trustStore.secretName | quote }}
+      extraVolumeMounts:
+        - name: cacerts
+          mountPath: /cacerts
+          readOnly: true
+
+      openmetadata:
+        config:
+          clusterName: {{ $release | quote }}
+          logLevel: INFO
+          openmetadata:
+            host: "0.0.0.0"
+            port: 8585
+            adminPort: 8586
+            maxThreads: 50
+            minThreads: 10
+            idleThreadTimeout: "1 minute"
+          database:
+            enabled: true
+            host: {{ $databaseHost | quote }}
+            port: {{ $databasePort }}
+            driverClass: org.postgresql.Driver
+            dbScheme: postgresql
+            databaseName: {{ .Context.openmetadata.database.name | quote }}
+            auth:
+              username: openmetadata
+              password:
+                secretRef: {{ .Context.openmetadata.database.credentialsSecret.name | quote }}
+                secretKey: {{ .Context.openmetadata.database.credentialsSecret.passwordKey | quote }}
+            dbParams: {{ .Parameters.database.dbParams | quote }}
+            maxSize: {{ .Parameters.database.maxSize }}
+            minSize: {{ .Parameters.database.minSize }}
+            initialSize: {{ .Parameters.database.initialSize }}
+            checkConnectionWhileIdle: true
+            checkConnectionOnBorrow: true
+            evictionInterval: 5 minutes
+            minIdleTime: 1 minute
+          elasticsearch:
+            enabled: true
+            host: {{ $searchHost | quote }}
+            searchType: opensearch
+            port: {{ .Context.openmetadata.search.port }}
+            scheme: {{ .Context.openmetadata.search.scheme | quote }}
+            clusterAlias: ""
+            payLoadSize: 10485760
+            connectionTimeoutSecs: 5
+            socketTimeoutSecs: 60
+            batchSize: 100
+            searchIndexMappingLanguage: EN
+            keepAliveTimeoutSecs: 600
+            trustStore:
+              enabled: {{ .Context.openmetadata.search.trustStore.enabled }}
+              path: {{ .Context.openmetadata.search.trustStore.path | quote }}
+              password:
+                secretRef: ""
+                secretKey: ""
+            auth:
+              enabled: true
+              username: openmetadata
+              password:
+                secretRef: {{ .Context.openmetadata.search.credentialsSecret.name | quote }}
+                secretKey: {{ .Context.openmetadata.search.credentialsSecret.passwordKey | quote }}
+          pipelineServiceClientConfig:
+            enabled: true
+            type: {{ .Context.openmetadata.ingestion.type | quote }}
+            metadataApiEndpoint: {{ printf "http://%s:8585/api" $release | quote }}
+            k8s:
+              namespace: {{ $namespace | quote }}
+              className: org.openmetadata.service.clients.pipeline.k8s.K8sPipelineClient
+              ingestionImage: {{ .Parameters.ingestion.image | quote }}
+              imagePullPolicy: IfNotPresent
+              imagePullSecrets: ""
+              serviceAccountName: {{ .Context.openmetadata.ingestion.serviceAccountName | quote }}
+              ttlSecondsAfterFinished: {{ .Parameters.ingestion.ttlSecondsAfterFinished }}
+              activeDeadlineSeconds: {{ .Parameters.ingestion.activeDeadlineSeconds }}
+              backoffLimit: {{ .Parameters.ingestion.backoffLimit }}
+              successfulJobsHistoryLimit: 3
+              failedJobsHistoryLimit: 3
+              nodeSelector: ""
+              tolerations: []
+              securityContext:
+                runAsUser: 1000
+                runAsGroup: 1000
+                fsGroup: 1000
+                runAsNonRoot: true
+              resources:
+                requests:
+                  cpu: {{ .Parameters.ingestion.resources.requests.cpu | quote }}
+                  memory: {{ .Parameters.ingestion.resources.requests.memory | quote }}
+                limits:
+                  cpu: {{ .Parameters.ingestion.resources.limits.cpu | quote }}
+                  memory: {{ .Parameters.ingestion.resources.limits.memory | quote }}
+              podAnnotations: ""
+              extraEnvVars: []
+              enableFailureDiagnostics: true
+              useOMJobOperator: false
+              rbac:
+                enabled: true
+          authorizer:
+            enabled: true
+            className: org.openmetadata.service.security.DefaultAuthorizer
+            containerRequestFilter: org.openmetadata.service.security.JwtFilter
+            initialAdmins:
+            {{- toYaml .Context.openmetadata.auth.initialAdmins | nindent 14 }}
+            allowedEmailRegistrationDomains:
+            {{- toYaml .Context.openmetadata.auth.allowedEmailRegistrationDomains | nindent 14 }}
+            principalDomain: {{ .Context.openmetadata.auth.principalDomain | quote }}
+            allowedDomains:
+            {{- toYaml .Context.openmetadata.auth.allowedEmailRegistrationDomains | nindent 14 }}
+            enforcePrincipalDomain: true
+            enableSecureSocketConnection: false
+            useRolesFromProvider: false
+          authentication:
+            enabled: {{ .Context.openmetadata.oidc.enabled }}
+            clientType: confidential
+            provider: custom-oidc
+            publicKeys:
+              - {{ $oidcJwksUri | quote }}
+            authority: {{ $oidcIssuerUri | quote }}
+            clientId: openmetadata
+            callbackUrl: {{ printf "%s/callback" $openmetadataUrl | quote }}
+            responseType: code
+            jwtPrincipalClaims:
+              - email
+              - preferred_username
+              - sub
+            jwtPrincipalClaimsMapping: []
+            enableSelfSignup: false
+            oidcConfiguration:
+              enabled: true
+              oidcType: custom-oidc
+              clientId:
+                secretRef: {{ .Context.openmetadata.oidc.credentialsSecret.name | quote }}
+                secretKey: {{ .Context.openmetadata.oidc.credentialsSecret.clientIdKey | quote }}
+              clientSecret:
+                secretRef: {{ .Context.openmetadata.oidc.credentialsSecret.name | quote }}
+                secretKey: {{ .Context.openmetadata.oidc.credentialsSecret.clientSecretKey | quote }}
+              scope: {{ .Context.openmetadata.oidc.scope | quote }}
+              discoveryUri: {{ $oidcDiscoveryUri | quote }}
+              useNonce: true
+              preferredJwsAlgorithm: RS256
+              responseType: code
+              promptType: consent
+              disablePkce: false
+              callbackUrl: {{ printf "%s/callback" $openmetadataUrl | quote }}
+              serverUrl: {{ $openmetadataUrl | quote }}
+              clientAuthenticationMethod: client_secret_post
+              tenant: ""
+              maxClockSkew: ""
+              tokenValidity: "3600"
+              customParams: '{}'
+              maxAge: "0"
+              sessionExpiry: "604800"
+          jwtTokenConfiguration:
+            enabled: true
+            rsapublicKeyFilePath: ./conf/public_key.der
+            rsaprivateKeyFilePath: ./conf/private_key.der
+            jwtissuer: {{ .Context.openmetadata.security.jwt.issuer | quote }}
+            keyId: {{ .Context.openmetadata.security.jwt.keyId | quote }}
+          fernetkey:
+            value: ""
+            secretRef: {{ .Context.openmetadata.security.fernetKey.credentialsSecret.name | quote }}
+            secretKey: {{ .Context.openmetadata.security.fernetKey.credentialsSecret.key | quote }}
+          secretsManager:
+            enabled: true
+            provider: db
+            prefix: ""
+            tags: []
+            additionalParameters:
+              enabled: false
+          web:
+            enabled: true
+            uriPath: /api
+            hsts:
+              enabled: true
+              maxAge: "365 days"
+              includeSubDomains: "true"
+              preload: "true"
+            frameOptions:
+              enabled: true
+              option: SAMEORIGIN
+              origin: ""
+            contentTypeOptions:
+              enabled: true
+            xssProtection:
+              enabled: true
+              onXss: true
+              block: true
+            csp:
+              enabled: false
+              policy: "default-src 'self'"
+              reportOnlyPolicy: ""
+            referrerPolicy:
+              enabled: true
+              option: SAME_ORIGIN
+            permissionPolicy:
+              enabled: false
+              option: ""
+            cacheControl: "no-store"
+            pragma: "no-cache"
+
+      ingress:
+        enabled: {{ .Parameters.ingress.enabled }}
+        className: {{ $ingressClass | quote }}
+        annotations:
+          kubernetes.io/ingress.class: {{ $ingressClass | quote }}
+          cert-manager.io/cluster-issuer: {{ .Context.platform.certificateIssuers.selfSigned.name | quote }}
+          nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+          nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+          nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+          nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+        hosts:
+          - host: {{ $openmetadataHost | quote }}
+            paths:
+              - path: /
+                pathType: Prefix
+        {{- if .Parameters.ingress.tls.enabled }}
+        tls:
+          - secretName: {{ printf "%s-tls" $release | quote }}
+            hosts:
+              - {{ $openmetadataHost | quote }}
+        {{- else }}
+        tls: []
+        {{- end }}
+
+      hpa:
+        enabled: {{ .Parameters.hpa.enabled }}
+      podDisruptionBudget:
+        enabled: true
+        config:
+          minAvailable: "1"
+      serviceMonitor:
+        enabled: false
+      omjobOperator:
+        enabled: false
+
+roles:
+  - metadata-catalog
+  - data-governance
+dependencies:
+  - database-server
+  - search
+  - ingress
+  - external-secrets

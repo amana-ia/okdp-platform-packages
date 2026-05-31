@@ -1083,6 +1083,28 @@ spec:
               - organization
               - offline_access
               - microprofile-jwt
+          - clientId: openmetadata
+            name: openmetadata
+            secret: myOpenMetadataSecret
+            publicClient: false
+            redirectUris:
+              - "https://openmetadata-openmetadata.{{ .Context.ingress.suffix }}/callback"
+            webOrigins:
+              - "https://openmetadata-openmetadata.{{ .Context.ingress.suffix }}"
+            defaultClientScopes:
+              - web-origins
+              - acr
+              - roles
+              - profile
+              - groups
+              - basic
+              - email
+            optionalClientScopes:
+              - address
+              - phone
+              - organization
+              - offline_access
+              - microprofile-jwt
           - clientId: svc-trino-polaris-writer
             name: svc-trino-polaris-writer
             secret: myTrinoPolarisSecret
@@ -1197,6 +1219,10 @@ spec:
             owner:
               username: "airflow"
               password: "airflow123"
+          - name: openmetadata
+            owner:
+              username: "openmetadata"
+              passwordSecret: creds-openmetadata-db
 
     # Create all the kubernetes secrets required by the services
     # The provisioning is local, but you can provide them using external secrets or vault provider
